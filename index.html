@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CamArt - Fotocamera con Filtri Live & AI</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: rgba(20, 24, 34, 0.85);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --text: #f4f6fb;
+      --muted: #9aa4b8;
+      --accent: #6c8cff;
+      --accent-2: #ff6b9d;
+      --ok: #34d399;
+      --warn: #fbbf24;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at top, #171c2b 0%, #0b0d12 70%);
+    }
+
+    /* Top bar */
+    .topbar {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: linear-gradient(to bottom, rgba(11, 13, 18, 0.9), rgba(11, 13, 18, 0));
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 15px;
+      box-shadow: 0 6px 18px rgba(108, 140, 255, 0.35);
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+    }
+
+    .icon-btn.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent) inset;
+      color: #cfe0ff;
+    }
+
+    /* Viewport */
+    .viewport {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #050608;
+    }
+
+    video {
+      display: none;
+    }
+
+    canvas#previewCanvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .flash-overlay {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease-out;
+      z-index: 15;
+    }
+
+    .flash-overlay.active {
+      opacity: 0.92;
+      transition: none;
+    }
+
+    .status-pill {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(11, 13, 18, 0.72);
+      border: 1px solid var(--panel-border);
+      font-size: 12px;
+      color: var(--text);
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Bottom controls */
+    .controls {
+      position: relative;
+      z-index: 20;
+      padding: 10px 14px 20px;
+      background: linear-gradient(to top, rgba(11, 13, 18, 0.96) 72%, rgba(11, 13, 18, 0));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .toggles-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.on {
+      color: #fff;
+      border-color: var(--accent-2);
+      background: rgba(255, 107, 157, 0.18);
+    }
+
+    .filters-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .filters-bar::-webkit-scrollbar { display: none; }
+
+    .filter-btn {
+      flex: 0 0 auto;
+      padding: 8px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .shutter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding-top: 2px;
+    }
+
+    .shutter-btn {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: rgba(255, 255, 255, 0.15);
+      position: relative;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .shutter-btn::after {
+      content: "";
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 120ms ease;
+    }
+
+    .shutter-btn:active::after {
+      transform: scale(0.84);
+    }
+
+    .side-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 18px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    /* Review screen */
+    .review-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #090b10;
+      display: none;
+      flex-direction: column;
+    }
+
+    .review-modal.open { display: flex; }
+
+    .review-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .compare-wrap {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #050608;
+    }
+
+    .compare-wrap img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      user-select: none;
+    }
+
+    .compare-after {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      clip-path: inset(0 0 0 50%);
+    }
+
+    .compare-slider {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 14px;
+      margin: 0 auto;
+      width: min(86%, 420px);
+      z-index: 10;
+    }
+
+    .review-footer {
+      padding: 14px 16px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      border-top: 1px solid var(--panel-border);
+      background: #0e1119;
+    }
+
+    .btn {
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border: none;
+      color: #fff;
+    }
+
+    .btn.ok {
+      background: #10b981;
+      border: none;
+      color: #052e16;
+    }
+
+    /* Key modal */
+    .dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .dialog-backdrop.open { display: flex; }
+
+    .dialog {
+      width: 100%;
+      max-width: 420px;
+      background: #141926;
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dialog h3 { margin: 0; font-size: 17px; }
+    .dialog p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .dialog input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--panel-border);
+      background: #0c0f17;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .loading-badge {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(9, 11, 16, 0.8);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      backdrop-filter: blur(6px);
+    }
+
+    .loading-badge.open { display: flex; }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid rgba(255,255,255,0.18);
+      border-top-color: var(--accent-2);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-badge">CA</div>
+        <div>
+          <div class="brand-title">CamArt</div>
+          <div class="brand-sub" id="activeFilterLabel">Filtro: Normale</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="openKeyBtn" type="button">🔑 API Key</button>
+      </div>
+    </div>
+
+    <div class="viewport">
+      <div class="status-pill" id="statusPill">Avvio fotocamera...</div>
+      <video id="video" playsinline autoplay muted></video>
+      <canvas id="previewCanvas"></canvas>
+      <div class="flash-overlay" id="flashOverlay"></div>
+    </div>
+
+    <div class="controls">
+      <div class="toggles-row">
+        <button class="chip" id="autoAiChip" type="button">✨ AI allo scatto: OFF</button>
+        <button class="chip on" id="speedLinesChip" type="button">⚡ Speed lines Manga: ON</button>
+      </div>
+
+      <div class="filters-bar" id="filtersBar">
+        <button class="filter-btn active" data-filter="normal" type="button">Normale</button>
+        <button class="filter-btn" data-filter="cartoon" type="button">Cartoon (Manga)</button>
+        <button class="filter-btn" data-filter="pencil" type="button">Pencil</button>
+        <button class="filter-btn" data-filter="mosaic" type="button">Mosaic</button>
+        <button class="filter-btn" data-filter="colorfun" type="button">Colorfun (Van Gogh)</button>
+      </div>
+
+      <div class="shutter-row">
+        <button class="side-btn" id="switchCamBtn" type="button" title="Cambia fotocamera">🔄</button>
+        <button class="shutter-btn" id="shutterBtn" type="button" title="Scatta foto"></button>
+        <button class="side-btn" id="quickAiBtn" type="button" title="Migliora ultimo scatto con AI">✨</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Review Modal -->
+  <div class="review-modal" id="reviewModal">
+    <div class="review-header">
+      <strong>Anteprima scatto</strong>
+      <button class="btn" id="closeReviewBtn" type="button">Chiudi</button>
+    </div>
+    <div class="compare-wrap" id="compareWrap">
+      <img id="beforeImg" alt="Originale / Filtro live" />
+      <img id="afterImg" class="compare-after" alt="Risultato AI" style="display:none;" />
+    </div>
+    <input class="compare-slider" id="compareSlider" type="range" min="0" max="100" value="50" style="display:none;" />
+    <div class="review-footer">
+      <button class="btn primary" id="enhanceAiBtn" type="button">✨ Migliora con AI</button>
+      <button class="btn ok" id="saveBtn" type="button">💾 Salva foto</button>
+      <button class="btn" id="retakeBtn" type="button">Riprova</button>
+    </div>
+  </div>
+
+  <!-- API Key Modal -->
+  <div class="dialog-backdrop" id="keyDialog">
+    <div class="dialog">
+      <h3>API Key Gemini</h3>
+      <p>Inserisci la tua chiave API Gemini per attivare <strong>Migliora con AI</strong> (modello <code>gemini-3.1-flash-image</code>). Viene salvata solo in <code>localStorage</code> sul tuo dispositivo.</p>
+      <div class="input-row">
+        <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off" />
+        <button class="btn" id="toggleKeyVisBtn" type="button">👁️</button>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button class="btn" id="clearKeyBtn" type="button">Cancella</button>
+        <button class="btn" id="cancelKeyBtn" type="button">Annulla</button>
+        <button class="btn primary" id="saveKeyBtn" type="button">Salva</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div class="loading-badge" id="loadingBadge">
+    <div class="spinner"></div>
+    <div id="loadingText">Elaborazione AI in corso...</div>
+  </div>
+
+  <!-- Offscreen work canvas -->
+  <canvas id="workCanvas" style="display:none;"></canvas>
+
+  <script>
+    const STORAGE_KEY = "camart_gemini_api_key";
+
+    const FILTER_LABELS = {
+      normal: "Normale",
+      cartoon: "Cartoon (Manga)",
+      pencil: "Pencil",
+      mosaic: "Mosaic",
+      colorfun: "Colorfun (Van Gogh)"
+    };
+
+    const AI_PROMPTS = {
+      normal: "Enhance this camera photograph naturally: improve lighting, dynamic range, sharpness, and color balance while keeping everything realistic and faithful to the original subject.",
+      cartoon: "Transform this photograph into a high-quality Japanese anime/manga illustration with crisp clean dark ink lineart, bright cel-shading, vivid colors, glossy metallic reflections, subtle speed lines radiating from the focal point, and small anime sparkles. Keep the exact watch/object and composition.",
+      pencil: "Transform this photograph into a detailed black-and-white graphite pencil sketch on light textured drawing paper, with fine cross-hatching, clean contours, and natural shading.",
+      mosaic: "Transform this photograph into a vibrant stained-glass and ceramic mosaic artwork with neatly arranged tiles, subtle grout lines, and rich color harmony while preserving the main subject.",
+      colorfun: "Transform this photograph into a vibrant colorful Van Gogh post-impressionist oil painting with expressive swirling brushstrokes, rich impasto texture, and bold warm-versus-cool color contrast."
+    };
+
+    const video = document.getElementById("video");
+    const previewCanvas = document.getElementById("previewCanvas");
+    const previewCtx = previewCanvas.getContext("2d", { willReadFrequently: true });
+    const workCanvas = document.getElementById("workCanvas");
+    const workCtx = workCanvas.getContext("2d", { willReadFrequently: true });
+
+    const activeFilterLabel = document.getElementById("activeFilterLabel");
+    const statusPill = document.getElementById("statusPill");
+    const flashOverlay = document.getElementById("flashOverlay");
+    const autoAiChip = document.getElementById("autoAiChip");
+    const speedLinesChip = document.getElementById("speedLinesChip");
+
+    const reviewModal = document.getElementById("reviewModal");
+    const beforeImg = document.getElementById("beforeImg");
+    const afterImg = document.getElementById("afterImg");
+    const compareSlider = document.getElementById("compareSlider");
+
+    const keyDialog = document.getElementById("keyDialog");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const loadingBadge = document.getElementById("loadingBadge");
+    const loadingText = document.getElementById("loadingText");
+
+    let currentStream = null;
+    let facingMode = "environment";
+    let currentFilter = "normal";
+    let autoAiOnCapture = false;
+    let enableSpeedLines = true;
+    let rafId = null;
+
+    let capturedOriginalDataUrl = null;
+    let capturedFilteredDataUrl = null;
+    let aiResultDataUrl = null;
+
+    function setStatus(msg) {
+      statusPill.textContent = msg;
+    }
+
+    function setLoading(show, text = "Elaborazione AI in corso...") {
+      loadingText.textContent = text;
+      loadingBadge.classList.toggle("open", show);
+    }
+
+    function getApiKey() {
+      return (localStorage.getItem(STORAGE_KEY) || "").trim();
+    }
+
+    async function startCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+      }
+      setStatus("Richiesta accesso fotocamera...");
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        video.srcObject = currentStream;
+        await video.play();
+        setStatus("Fotocamera attiva");
+        if (!rafId) renderLoop();
+      } catch (err) {
+        setStatus("Errore fotocamera: " + (err.message || "permesso negato"));
+      }
+    }
+
+    function applyFilterToCanvas(sourceVideo, targetCanvas, filterName, isLive = true) {
+      const vw = sourceVideo.videoWidth || 1280;
+      const vh = sourceVideo.videoHeight || 720;
+
+      const scale = isLive ? Math.min(1, 720 / Math.max(vw, vh)) : 1;
+      const w = Math.max(2, Math.round(vw * scale));
+      const h = Math.max(2, Math.round(vh * scale));
+
+      if (targetCanvas.width !== w || targetCanvas.height !== h) {
+        targetCanvas.width = w;
+        targetCanvas.height = h;
+      }
+
+      const ctx = targetCanvas.getContext("2d", { willReadFrequently: true });
+      ctx.save();
+      if (facingMode === "user") {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(sourceVideo, 0, 0, w, h);
+      ctx.restore();
+
+      if (filterName === "normal") return;
+
+      if (filterName === "mosaic") {
+        const block = Math.max(8, Math.round(Math.min(w, h) / 42));
+        workCanvas.width = Math.max(1, Math.floor(w / block));
+        workCanvas.height = Math.max(1, Math.floor(h / block));
+        workCtx.imageSmoothingEnabled = true;
+        workCtx.drawImage(targetCanvas, 0, 0, workCanvas.width, workCanvas.height);
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(workCanvas, 0, 0, w, h);
+        ctx.strokeStyle = "rgba(255,255,255,0.12)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < w; x += block) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let y = 0; y < h; y += block) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+        return;
+      }
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+
+      if (filterName === "pencil") {
+        for (let i = 0; i < data.length; i += 4) {
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const sketch = Math.min(255, Math.max(0, (lum - 40) * 1.35 + 35));
+          data[i] = data[i + 1] = data[i + 2] = sketch;
+        }
+        ctx.putImageData(imgData, 0, 0);
+        return;
+      }
+
+      if (filterName === "colorfun") {
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const avg = (r + g + b) / 3;
+          data[i]     = Math.min(255, Math.max(0, avg + (r - avg) * 1.65 + 14));
+          data[i + 1] = Math.min(255, Math.max(0, avg + (g - avg) * 1.45));
+          data[i + 2] = Math.min(255, Math.max(0, avg + (b - avg) * 1.65 + 10));
+        }
+        ctx.putImageData(imgData, 0, 0);
+        return;
+      }
+
+      if (filterName === "cartoon") {
+        // Cel-shading + edge darkening (cleaner than raw posterize)
+        const levels = 7;
+        const step = 255 / (levels - 1);
+        const copy = new Uint8ClampedArray(data);
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = (y * w + x) * 4;
+            const lum = 0.299 * copy[idx] + 0.587 * copy[idx + 1] + 0.114 * copy[idx + 2];
+            const lumRight = 0.299 * copy[idx + 4] + 0.587 * copy[idx + 5] + 0.114 * copy[idx + 6];
+            const lumDown = 0.299 * copy[idx + w * 4] + 0.587 * copy[idx + w * 4 + 1] + 0.114 * copy[idx + w * 4 + 2];
+            const edge = Math.abs(lum - lumRight) + Math.abs(lum - lumDown);
+
+            if (edge > 42) {
+              data[idx] = 24; data[idx + 1] = 26; data[idx + 2] = 34;
+            } else {
+              for (let c = 0; c < 3; c++) {
+                const v = Math.min(255, copy[idx + c] * 1.12);
+                data[idx + c] = Math.round(Math.round(v / step) * step);
+              }
+            }
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        if (enableSpeedLines) {
+          drawMangaSpeedLines(ctx, w, h);
+        }
+      }
+    }
+
+    function drawMangaSpeedLines(ctx, w, h) {
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const maxR = Math.hypot(cx, cy);
+      const count = 90;
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + (i % 3) * 0.015;
+        const innerR = Math.min(w, h) * (0.36 + (i % 5) * 0.03);
+        ctx.lineWidth = (i % 4 === 0) ? 2.2 : 1.0;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+        ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function renderLoop() {
+      if (video.readyState >= 2) {
+        applyFilterToCanvas(video, previewCanvas, currentFilter, true);
+      }
+      rafId = requestAnimationFrame(renderLoop);
+    }
+
+    function captureFrameDataUrl(filterName) {
+      const capCanvas = document.createElement("canvas");
+      applyFilterToCanvas(video, capCanvas, filterName, false);
+      return capCanvas.toDataURL("image/jpeg", 0.92);
+    }
+
+    async function callGeminiEnhance(dataUrl, filterName) {
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        keyDialog.classList.add("open");
+        apiKeyInput.focus();
+        throw new Error("API Key Gemini mancante");
+      }
+
+      const match = dataUrl.match(/^data:(image\/\w+);base64,(.+)$/);
+      if (!match) throw new Error("Immagine non valida");
+      const mimeType = match[1];
+      const base64Data = match[2];
+
+      const prompt = AI_PROMPTS[filterName] || AI_PROMPTS.normal;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType, data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            responseModalities: ["IMAGE", "TEXT"]
+          }
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Errore Gemini (${res.status}): ${errText.slice(0, 180)}`);
+      }
+
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      for (const p of parts) {
+        const inline = p.inlineData || p.inline_data;
+        if (inline && inline.data) {
+          const outMime = inline.mimeType || inline.mime_type || "image/png";
+          return `data:${outMime};base64,${inline.data}`;
+        }
+      }
+      throw new Error("La risposta AI non contiene un'immagine");
+    }
+
+    function openReview(originalUrl, filteredUrl, aiUrl = null) {
+      capturedOriginalDataUrl = originalUrl;
+      capturedFilteredDataUrl = filteredUrl;
+      aiResultDataUrl = aiUrl;
+
+      beforeImg.src = filteredUrl;
+      if (aiUrl) {
+        afterImg.src = aiUrl;
+        afterImg.style.display = "block";
+        compareSlider.style.display = "block";
+        compareSlider.value = 50;
+        afterImg.style.clipPath = "inset(0 0 0 50%)";
+      } else {
+        afterImg.style.display = "none";
+        compareSlider.style.display = "none";
+      }
+      reviewModal.classList.add("open");
+    }
+
+    function downloadDataUrl(dataUrl, suffix) {
+      const a = document.createElement("a");
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      a.href = dataUrl;
+      a.download = `camart_${currentFilter}_${suffix}_${stamp}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    // Events
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        activeFilterLabel.textContent = "Filtro: " + FILTER_LABELS[currentFilter];
+      });
+    });
+
+    autoAiChip.addEventListener("click", () => {
+      autoAiOnCapture = !autoAiOnCapture;
+      autoAiChip.classList.toggle("on", autoAiOnCapture);
+      autoAiChip.textContent = `✨ AI allo scatto: ${autoAiOnCapture ? "ON" : "OFF"}`;
+    });
+
+    speedLinesChip.addEventListener("click", () => {
+      enableSpeedLines = !enableSpeedLines;
+      speedLinesChip.classList.toggle("on", enableSpeedLines);
+      speedLinesChip.textContent = `⚡ Speed lines Manga: ${enableSpeedLines ? "ON" : "OFF"}`;
+    });
+
+    document.getElementById("switchCamBtn").addEventListener("click", () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      startCamera();
+    });
+
+    document.getElementById("shutterBtn").addEventListener("click", async () => {
+      if (video.readyState < 2) return;
+      flashOverlay.classList.add("active");
+      setTimeout(() => flashOverlay.classList.remove("active"), 120);
+
+      const originalUrl = captureFrameDataUrl("normal");
+      const filteredUrl = captureFrameDataUrl(currentFilter);
+
+      if (autoAiOnCapture) {
+        setLoading(true, "Miglioramento AI allo scatto...");
+        try {
+          const aiUrl = await callGeminiEnhance(originalUrl, currentFilter);
+          openReview(originalUrl, filteredUrl, aiUrl);
+        } catch (err) {
+          alert(err.message);
+          openReview(originalUrl, filteredUrl, null);
+        } finally {
+          setLoading(false);
+        }
+      } else {
+        openReview(originalUrl, filteredUrl, null);
+      }
+    });
+
+    document.getElementById("enhanceAiBtn").addEventListener("click", async () => {
+      if (!capturedOriginalDataUrl) return;
+      setLoading(true, "Migliora con AI in corso...");
+      try {
+        const aiUrl = await callGeminiEnhance(capturedOriginalDataUrl, currentFilter);
+        aiResultDataUrl = aiUrl;
+        afterImg.src = aiUrl;
+        afterImg.style.display = "block";
+        compareSlider.style.display = "block";
+        compareSlider.value = 50;
+        afterImg.style.clipPath = "inset(0 0 0 50%)";
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    document.getElementById("quickAiBtn").addEventListener("click", () => {
+      if (capturedOriginalDataUrl) {
+        openReview(capturedOriginalDataUrl, capturedFilteredDataUrl || capturedOriginalDataUrl, aiResultDataUrl);
+      } else {
+        keyDialog.classList.add("open");
+      }
+    });
+
+    compareSlider.addEventListener("input", () => {
+      const pct = Number(compareSlider.value);
+      afterImg.style.clipPath = `inset(0 0 0 ${pct}%)`;
+    });
+
+    document.getElementById("saveBtn").addEventListener("click", () => {
+      const target = aiResultDataUrl || capturedFilteredDataUrl || capturedOriginalDataUrl;
+      if (!target) return;
+      downloadDataUrl(target, aiResultDataUrl ? "ai" : "filter");
+      setStatus("Foto salvata nei download");
+    });
+
+    document.getElementById("retakeBtn").addEventListener("click", () => {
+      aiResultDataUrl = null;
+      reviewModal.classList.remove("open");
+    });
+
+    document.getElementById("closeReviewBtn").addEventListener("click", () => {
+      reviewModal.classList.remove("open");
+    });
+
+    // API Key modal
+    document.getElementById("openKeyBtn").addEventListener("click", () => {
+      apiKeyInput.value = getApiKey();
+      keyDialog.classList.add("open");
+    });
+    document.getElementById("cancelKeyBtn").addEventListener("click", () => keyDialog.classList.remove("open"));
+    document.getElementById("toggleKeyVisBtn").addEventListener("click", () => {
+      apiKeyInput.type = apiKeyInput.type === "password" ? "text" : "password";
+    });
+    document.getElementById("saveKeyBtn").addEventListener("click", () => {
+      localStorage.setItem(STORAGE_KEY, apiKeyInput.value.trim());
+      keyDialog.classList.remove("open");
+    });
+    document.getElementById("clearKeyBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      apiKeyInput.value = "";
+    });
+
+    startCamera();
+  </script>
+</body>
+</html>
